@@ -1,22 +1,42 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
-import { createServer as createViteServer } from 'vite';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_GOOGLE_EMAIL = 'yuliwinarsih771@guru.sma.belajar.id';
-const STORE_DIR = path.resolve(__dirname, 'data');
+
+function resolveStoreDir(): string {
+  if (process.env.SAS_DATA_DIR?.trim()) {
+    return path.resolve(process.env.SAS_DATA_DIR.trim());
+  }
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), 'raporsas-data');
+  }
+  const localDir = path.resolve(__dirname, 'data');
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    fs.accessSync(localDir, fs.constants.W_OK);
+    return localDir;
+  } catch {
+    return path.join(os.tmpdir(), 'raporsas-data');
+  }
+}
+
+const STORE_DIR = resolveStoreDir();
 const STORE_PATH = path.join(STORE_DIR, 'sas-store.json');
 
 // Session signing key: process.env.SESSION_SECRET with in-memory randomBytes(32) fallback
@@ -27,8 +47,12 @@ const SESSION_SECRET: Buffer = process.env.SESSION_SECRET
 // Initialize Firebase Admin ONLY for verifyIdToken (zero IAM required)
 let firebaseProjectId = '';
 try {
-  const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
-  if (fs.existsSync(cfgPath)) {
+  const candidateConfigs = [
+    path.resolve(__dirname, 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  const cfgPath = candidateConfigs.find((p) => fs.existsSync(p));
+  if (cfgPath) {
     const rawCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
     if (rawCfg.projectId && rawCfg.projectId !== 'remixed-project-id') {
       firebaseProjectId = rawCfg.projectId;
@@ -590,7 +614,7 @@ function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFuncti
   next();
 }
 
-async function startServer() {
+export function createApiApp(): Express {
   // Ensure initial store exists on disk
   readStore();
 
@@ -1803,10 +1827,16 @@ async function startServer() {
     }
   );
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
   const httpServer = http.createServer(app);
 
   // --- Vite / Static Frontend Serving ---
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -1828,4 +1858,11 @@ async function startServer() {
   });
 }
 
-void startServer();
+const isEntryPoint =
+  typeof process !== 'undefined' &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (!process.env.VERCEL && isEntryPoint) {
+  void startServer();
+}
