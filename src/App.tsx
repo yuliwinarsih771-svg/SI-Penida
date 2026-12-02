@@ -32,7 +32,7 @@ import { TeacherAccountsView } from './components/TeacherAccountsView';
 import { TeacherPortalView } from './components/TeacherPortalView';
 import { WaliKelasAccountsView } from './components/WaliKelasAccountsView';
 import { WaliKelasPortalView } from './components/WaliKelasPortalView';
-import { DEFAULT_DATABASE } from './data/defaultData';
+import { DEFAULT_DATABASE } from './constants/defaultData';
 import { auth } from './firebase';
 import {
   addStudentApi,

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Download, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { SasDatabase, SchoolConfig, Subject } from '../types/sas';
-import { DEFAULT_SUBJECT_GROUP } from '../data/defaultData';
+import { DEFAULT_SUBJECT_GROUP } from '../constants/defaultData';
 
 interface SettingsViewProps {
   database: SasDatabase;
